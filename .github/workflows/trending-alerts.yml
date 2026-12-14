@@ -69,7 +69,7 @@ jobs:
         run: node src/index.js
 
       - name: Save alert history
-        if: always() && steps.check.outputs.skip != 'true'
+        if: always() && steps.check.outputs.skip != 'true' && hashFiles('.state/**') != ''
         uses: actions/cache/save@v4
         with:
           path: .state
