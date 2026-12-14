@@ -1,0 +1,55 @@
+name: Trending token alerts
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # every 5 minutes (GitHub may delay scheduled runs by a few minutes under load)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print the alert in the log instead of sending it to Telegram'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trending-alerts
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Remembers which tokens were already alerted so the same token is not sent every 5 minutes.
+      - name: Restore alert history
+        uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: alerts-${{ github.run_id }}
+          restore-keys: alerts-
+
+      - name: Check CoinGecko and alert Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          COINGECKO_PLAN: ${{ vars.COINGECKO_PLAN || 'demo' }}
+          MAX_MARKET_CAP: ${{ vars.MAX_MARKET_CAP || '30000000' }}
+          REALERT_HOURS: ${{ vars.REALERT_HOURS || '24' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: node src/index.js
+
+      - name: Save alert history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .state
+          key: alerts-${{ github.run_id }}

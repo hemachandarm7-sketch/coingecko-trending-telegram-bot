@@ -1,0 +1,10 @@
+{
+  "name": "coingecko-trending-telegram-bot",
+  "version": "1.0.0",
+  "description": "Sends a Telegram alert for CoinGecko trending tokens under a market-cap ceiling (default $30M). Runs every 5 minutes on GitHub Actions.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node src/index.js", "dry-run": "DRY_RUN=true node src/index.js", "test": "node --test test/*.test.js" },
+  "license": "MIT"
+}
