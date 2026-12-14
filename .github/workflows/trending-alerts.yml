@@ -28,8 +28,28 @@ jobs:
         with:
           node-version: 22
 
+      # Until the three secrets exist, scheduled runs skip quietly (with a warning) instead of failing every 5 minutes.
+      # A manual run fails loudly so a missing/misspelled secret name is obvious. Only NAMES are ever printed.
+      - name: Check secrets are configured
+        id: check
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        run: |
+          missing=""
+          for name in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID COINGECKO_API_KEY; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning title=Secrets missing::Add these repository secrets (Settings > Secrets and variables > Actions):$missing"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then exit 1; fi
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # Remembers which tokens were already alerted so the same token is not sent every 5 minutes.
       - name: Restore alert history
+        if: steps.check.outputs.skip != 'true'
         uses: actions/cache/restore@v4
         with:
           path: .state
@@ -37,6 +57,7 @@ jobs:
           restore-keys: alerts-
 
       - name: Check CoinGecko and alert Telegram
+        if: steps.check.outputs.skip != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -48,7 +69,7 @@ jobs:
         run: node src/index.js
 
       - name: Save alert history
-        if: always()
+        if: always() && steps.check.outputs.skip != 'true'
         uses: actions/cache/save@v4
         with:
           path: .state
