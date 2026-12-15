@@ -1,16 +1,34 @@
 # CoinGecko trending → Telegram alerts
 
-Every 5 minutes this checks CoinGecko's **trending tokens** and sends a Telegram message for any with a
-**market cap under $30 million**:
+Every 5 minutes this checks CoinGecko's **trending tokens** and sends a Telegram message when one with a
+**market cap under $30 million** shows a **long or short signal** (information only — not trading advice):
 
 ```
 🔥 New trending tokens
 
+🟢 LONG signal (strong)
 Name: Tiny Coin (TINY)
 Volume: $1.23M
 Market cap: $5.00M
 24h change: +45.68%
+Volume / market cap: 25%
+1h: +1.20% · 7d: +35.00% · BTC 24h: -0.80%
+⚠️ (only when relevant) e.g. 1h is against the 24h move, already +120% in 7 days, or Bitcoin is falling
 ```
+
+## The signal rules
+| | Rule (default) | Setting |
+|---|---|---|
+| 🟢 **LONG** | 24h change ≥ **+5%** (**strong** at ≥ +10%) | `MIN_MOVE_PCT`, `STRONG_MOVE_PCT` |
+| 🔴 **SHORT** | 24h change ≤ **−5%** (**strong** at ≤ −10%) | same |
+| Real volume | 24h volume ≥ **$500,000** | `MIN_VOLUME_USD` |
+| Real turnover | 24h volume ≥ **10%** of market cap | `MIN_VOLUME_MCAP_RATIO` (0.1) |
+| Directions | `both` | `SIGNAL_DIRECTIONS` = `both` / `long` / `short` |
+| Extra context | 1h, 7d, Bitcoin 24h + warnings | `ENRICH` (`true`/`false`) |
+
+The context and warnings are **advisory** — they never block an alert; they tell you what to double-check
+(1h moving against the 24h move, a token already up a lot over 7 days, or Bitcoin moving against the trade).
+A token can alert LONG and later SHORT; each direction has its own cool-down.
 
 It uses CoinGecko's official API (not page scraping, which breaks easily). Runs free on GitHub Actions — no server.
 
@@ -60,7 +78,7 @@ Add under **Settings → Secrets and variables → Actions → Variables** (not 
 | `REALERT_HOURS` | `24` | Don't repeat the same token within this many hours. `0` = alert every run |
 | `HEARTBEAT_DAYS` | `7` | Send a short "bot is running" note this often, since the bot is silent when nothing qualifies. `0` = off |
 
-Tokens that CoinGecko lists with no market cap are skipped (can't confirm they're under the limit). Set the
+Tokens with missing volume or 24h change never produce a signal (nothing is guessed). Tokens that CoinGecko lists with no market cap are skipped (can't confirm they're under the limit). Set the
 environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them.
 
 ## Good to know
@@ -74,7 +92,7 @@ environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them
   As a safety net the bot also sends a weekly "✅ running" message — if those stop arriving, open the Actions tab and
   tap **Enable workflow**. To stop the bot on purpose: Actions → *Trending token alerts* → ⋯ → **Disable workflow**.
 - **CoinGecko call budget:** each check makes exactly **one** API call (trending already includes market cap, volume and
-  24h change). At every 5 minutes that is ~8,640 calls/month, inside the free Demo plan's 10,000. Many manual runs, or
+  24h change); a second call is made only on runs that actually send an alert (for the 1h / 7d / Bitcoin context). At every 5 minutes that is ~8,640 calls/month, inside the free Demo plan's 10,000. Many manual runs, or
   a shorter interval, can exceed it — a paid key (`COINGECKO_PLAN=pro`) removes the limit.
 - **Failures:** if a run fails (bad token, wrong chat id, API key problem) the run turns red and GitHub emails you; the log
   says what to check. Secrets are never printed.
@@ -83,6 +101,6 @@ environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them
 ## Develop locally
 ```bash
 cp .env.example .env   # fill in values; never commit
-npm test               # 41 tests, no network needed
+npm test               # 59 tests, no network needed
 DRY_RUN=true COINGECKO_API_KEY=... node src/index.js
 ```

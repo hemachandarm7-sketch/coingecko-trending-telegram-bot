@@ -7,12 +7,12 @@ export function underMarketCap(tokens, maxMarketCap, includeUnknown = false) {
   })
 }
 
-/** Keeps tokens not alerted within the cool-down. `seen` maps coin id → ISO time of the last alert. */
+/** Keeps tokens not alerted within the cool-down. `seen` maps key (coin id, or coin id:DIRECTION for signals) → ISO time of the last alert. */
 export function notYetAlerted(tokens, seen, now, realertHours) {
   if (realertHours <= 0) return tokens
   const cutoff = now - realertHours * 3_600_000
   return tokens.filter(token => {
-    const last = Date.parse(seen[token.id] ?? '')
+    const last = Date.parse(seen[token.key ?? token.id] ?? '')
     return !(Number.isFinite(last) && last > cutoff)
   })
 }

@@ -17,7 +17,22 @@ export function readConfig(env = process.env) {
   const heartbeatDays = Number(env.HEARTBEAT_DAYS ?? 7)
   if (!Number.isFinite(heartbeatDays) || heartbeatDays < 0) throw new Error('HEARTBEAT_DAYS must be 0 (off) or more.')
 
+  const number = (name, fallback, min = 0) => {
+    const value = Number(env[name] ?? fallback)
+    if (!Number.isFinite(value) || value < min) throw new Error(`${name} must be a number of ${min} or more.`)
+    return value
+  }
+  const minMovePct = number('MIN_MOVE_PCT', 5)
+  const strongMovePct = number('STRONG_MOVE_PCT', 10)
+  if (strongMovePct < minMovePct) throw new Error('STRONG_MOVE_PCT cannot be below MIN_MOVE_PCT.')
+  const directions = String(env.SIGNAL_DIRECTIONS ?? 'both').trim().toLowerCase()
+  if (!['both', 'long', 'short'].includes(directions)) throw new Error('SIGNAL_DIRECTIONS must be "both", "long" or "short".')
+
   return {
+    minMovePct, strongMovePct, directions,
+    minVolumeUsd: number('MIN_VOLUME_USD', 500_000),
+    minVolumeMarketCapRatio: number('MIN_VOLUME_MCAP_RATIO', 0.1),
+    enrich: String(env.ENRICH ?? 'true').toLowerCase() === 'true',
     heartbeatDays,
     telegramToken: (env.TELEGRAM_BOT_TOKEN ?? '').trim(),
     chatId: (env.TELEGRAM_CHAT_ID ?? '').trim(),

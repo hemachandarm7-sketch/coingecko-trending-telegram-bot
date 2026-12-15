@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { run } from '../src/run.js'
 import { readConfig } from '../src/config.js'
-import { ENV, TRENDING, json, mockFetch } from './helpers.js'
+import { CONTEXT, ENV, TRENDING, json, mockFetch } from './helpers.js'
 
 const newEnv = extra => ({ ...ENV, STATE_DIR: mkdtempSync(join(tmpdir(), 'bot-')), ...extra })
-const routes = (telegram = json({ ok: true })) => [['/search/trending', json(TRENDING)], ['api.telegram.org', telegram]]
+const routes = (telegram = json({ ok: true })) => [['/search/trending', json(TRENDING)], ['/coins/markets', json(CONTEXT)], ['api.telegram.org', telegram]]
 const quiet = () => {}
 const sentTexts = fetchImpl => fetchImpl.calls.filter(c => c.url.includes('telegram')).map(c => JSON.parse(c.init.body).text)
 
@@ -16,7 +16,7 @@ test('alerts only for trending tokens strictly under $30M, in the requested form
   const env = newEnv(), fetchImpl = mockFetch(routes())
   const result = await run({ env, fetchImpl, log: quiet })
   assert.equal(result.sent, 1)
-  assert.deepEqual(sentTexts(fetchImpl), ['🔥 New trending tokens\n\nName: Tiny Coin (TINY)\nVolume: $1.23M\nMarket cap: $5.00M\n24h change: +45.68%'])
+  assert.deepEqual(sentTexts(fetchImpl), ['🔥 New trending tokens\n\n🟢 LONG signal (strong)\nName: Tiny Coin (TINY)\nVolume: $1.23M\nMarket cap: $5.00M\n24h change: +45.68%\nVolume / market cap: 25%\n1h: +1.20% · 7d: +35.00% · BTC 24h: -0.80%'])
 })
 test('does not repeat the same token on the next 5-minute run', async () => {
   const env = newEnv(), now = Date.parse('2026-06-01T00:00:00Z')
@@ -52,7 +52,7 @@ test('DRY_RUN prints but never sends or records', async () => {
 })
 test('state file records the alert time', async () => {
   const env = newEnv(); await run({ env, fetchImpl: mockFetch(routes()), log: quiet, now: Date.parse('2026-06-01T00:00:00Z') })
-  assert.deepEqual(JSON.parse(readFileSync(join(env.STATE_DIR, 'seen.json'), 'utf8')), { 'tiny-coin': '2026-06-01T00:00:00.000Z' })
+  assert.deepEqual(JSON.parse(readFileSync(join(env.STATE_DIR, 'seen.json'), 'utf8')), { 'tiny-coin:LONG': '2026-06-01T00:00:00.000Z' })
 })
 test('secrets never appear in logs', async () => {
   const env = newEnv(), logs = []
@@ -102,9 +102,12 @@ test('heartbeat: a failed heartbeat is logged but does not fail the run', async 
   assert.equal(result.sent, 0)
   assert.ok(logs.some(l => /Heartbeat not sent/.test(l)))
 })
-test('each check makes exactly one CoinGecko call', async () => {
-  const fetchImpl = mockFetch(routes()); await run({ env: newEnv(), fetchImpl, log: quiet })
-  assert.equal(fetchImpl.calls.filter(c => c.url.includes('coingecko')).length, 1)
+test('quiet checks cost ONE CoinGecko call; the extra context call happens only when an alert is sent', async () => {
+  const env = newEnv(), t0 = Date.parse('2026-06-01T00:00:00Z')
+  const first = mockFetch(routes()); await run({ env, fetchImpl: first, log: quiet, now: t0 })
+  assert.equal(first.calls.filter(c => c.url.includes('coingecko')).length, 2)
+  const quietRun = mockFetch(routes()); await run({ env, fetchImpl: quietRun, log: quiet, now: t0 + 5 * 60_000 })
+  assert.equal(quietRun.calls.filter(c => c.url.includes('coingecko')).length, 1)
 })
 test('config validates HEARTBEAT_DAYS', () => {
   assert.throws(() => readConfig({ ...ENV, HEARTBEAT_DAYS: '-1' }), /HEARTBEAT_DAYS/)
@@ -120,4 +123,40 @@ test('SEND_TEST sends exactly one test message and never touches CoinGecko', asy
 })
 test('SEND_TEST reports a wrong chat id clearly', async () => {
   await assert.rejects(run({ env: newEnv({ SEND_TEST: 'true' }), fetchImpl: mockFetch(routes(json({ ok: false, description: 'chat not found' }, { status: 400 }))), log: quiet }), /TELEGRAM_CHAT_ID/)
+})
+
+test('the alert is still sent when the extra context call fails', async () => {
+  const env = newEnv(), fetchImpl = mockFetch([['/search/trending', json(TRENDING)], ['/coins/markets', json({}, { status: 400 })], ['api.telegram.org', json({ ok: true })]])
+  const result = await run({ env, fetchImpl, log: quiet, sleep: async () => {} })
+  assert.equal(result.sent, 1)
+  const text = sentTexts(fetchImpl)[0]
+  assert.match(text, /LONG signal/)
+  assert.ok(!text.includes('BTC 24h'))
+})
+test('ENRICH=false never makes the extra call', async () => {
+  const fetchImpl = mockFetch(routes()); await run({ env: newEnv({ ENRICH: 'false' }), fetchImpl, log: quiet })
+  assert.equal(fetchImpl.calls.filter(c => c.url.includes('/coins/markets')).length, 0)
+})
+test('signal thresholds are configurable: a 50% minimum move produces no alert for a +45.7% token', async () => {
+  const fetchImpl = mockFetch(routes()); const result = await run({ env: newEnv({ MIN_MOVE_PCT: '50', STRONG_MOVE_PCT: '80' }), fetchImpl, log: quiet })
+  assert.equal(result.sent, 0)
+})
+test('long and short on the same coin are separate alerts (cool-down is per direction)', async () => {
+  const env = newEnv(), t0 = Date.parse('2026-06-01T00:00:00Z')
+  const up = { coins: [{ item: { id: 'flip', name: 'Flip', symbol: 'flip', data: { market_cap: '$8,000,000', total_volume: '$4,000,000', price_change_percentage_24h: { usd: 12 } } } }] }
+  const down = { coins: [{ item: { id: 'flip', name: 'Flip', symbol: 'flip', data: { market_cap: '$8,000,000', total_volume: '$4,000,000', price_change_percentage_24h: { usd: -12 } } } }] }
+  const r = trending => mockFetch([['/search/trending', json(trending)], ['/coins/markets', json([])], ['api.telegram.org', json({ ok: true })]])
+  const a = r(up); await run({ env, fetchImpl: a, log: quiet, now: t0 })
+  const b = r(down); await run({ env, fetchImpl: b, log: quiet, now: t0 + 60 * 60_000 })
+  const c = r(down); await run({ env, fetchImpl: c, log: quiet, now: t0 + 2 * 60 * 60_000 })
+  assert.match(sentTexts(a)[0], /🟢 LONG/)
+  assert.match(sentTexts(b)[0], /🔴 SHORT/)
+  assert.equal(sentTexts(c).length, 0)
+})
+test('config validates the signal settings', () => {
+  assert.throws(() => readConfig({ ...ENV, MIN_MOVE_PCT: '-1' }), /MIN_MOVE_PCT/)
+  assert.throws(() => readConfig({ ...ENV, MIN_MOVE_PCT: '8', STRONG_MOVE_PCT: '5' }), /STRONG_MOVE_PCT/)
+  assert.throws(() => readConfig({ ...ENV, SIGNAL_DIRECTIONS: 'sideways' }), /SIGNAL_DIRECTIONS/)
+  const c = readConfig(ENV)
+  assert.deepEqual([c.minMovePct, c.strongMovePct, c.minVolumeUsd, c.minVolumeMarketCapRatio, c.directions, c.enrich], [5, 10, 500000, 0.1, 'both', true])
 })

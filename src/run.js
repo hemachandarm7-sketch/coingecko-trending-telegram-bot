@@ -1,6 +1,7 @@
-import { createCoingeckoClient, getTrendingTokens } from './coingecko.js'
+import { createCoingeckoClient, fetchSignalContext, getTrendingTokens } from './coingecko.js'
 import { readConfig } from './config.js'
 import { buildMessages } from './format.js'
+import { describeContext, findSignals } from './signals.js'
 import { notYetAlerted, pruneSeen, underMarketCap } from './select.js'
 import { loadMeta, loadSeen, saveMeta, saveSeen } from './state.js'
 import { sendTelegramMessage } from './telegram.js'
@@ -17,7 +18,7 @@ async function maybeHeartbeat({ config, now, fetchImpl, sleep, log }) {
   if (now - last < config.heartbeatDays * 86_400_000) return
   try {
     await sendTelegramMessage({ token: config.telegramToken, chatId: config.chatId, fetchImpl, sleep,
-      text: `✅ Trending-token bot is running.\nIt only messages you when a trending token is under ${config.maxMarketCap.toLocaleString('en-US')} USD market cap, so quiet is normal.\nIf you stop getting these weekly check-ins, the schedule has stopped: open the repo's Actions tab.` })
+      text: `✅ Trending-token bot is running.\nIt only messages you when a trending token under ${config.maxMarketCap.toLocaleString('en-US')} USD market cap shows a long/short signal, so quiet is normal.\nIf you stop getting these weekly check-ins, the schedule has stopped: open the repo's Actions tab.` })
     saveMeta(config.stateDir, { ...meta, lastHeartbeat: new Date(now).toISOString() })
     log('Sent weekly heartbeat.')
   } catch (error) { log(`Heartbeat not sent: ${error instanceof Error ? error.message : 'unexpected error'}`) }
@@ -37,11 +38,19 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
   const trending = await getTrendingTokens(client)
   const eligible = underMarketCap(trending, config.maxMarketCap, config.includeUnknownMarketCap)
   const seen = pruneSeen(loadSeen(config.stateDir), now)
-  const fresh = notYetAlerted(eligible, seen, now, config.realertHours)
-  log(`Trending: ${trending.length} · under ${config.maxMarketCap.toLocaleString('en-US')} market cap: ${eligible.length} · new since last alert: ${fresh.length}`)
+  const signals = findSignals(eligible, config)
+  let fresh = notYetAlerted(signals, seen, now, config.realertHours)
+  log(`Trending: ${trending.length} · under ${config.maxMarketCap.toLocaleString('en-US')} market cap: ${eligible.length} · long/short signals: ${signals.length} · new since last alert: ${fresh.length}`)
 
   if (!fresh.length) { await maybeHeartbeat({ config, now, fetchImpl, sleep, log }); return { sent: 0, trending: trending.length, eligible: eligible.length } }
 
+  if (config.enrich) {
+    // One extra call, only when there is something to send. Failure never blocks the alert.
+    try {
+      const context = await fetchSignalContext(client, fresh.map(t => t.id))
+      fresh = fresh.map(token => { const { lines, warnings } = describeContext(token, context.get(token.id)); return { ...token, contextLines: lines, warnings } })
+    } catch { log('Extra market context unavailable; sending the alert without it.') }
+  }
   const messages = buildMessages(fresh)
   if (config.dryRun) { for (const m of messages) log(`\n--- DRY RUN (not sent) ---\n${m.text}\n`); return { sent: 0, dryRun: true, trending: trending.length, eligible: eligible.length } }
 

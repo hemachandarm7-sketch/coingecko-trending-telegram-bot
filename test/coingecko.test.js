@@ -57,3 +57,16 @@ test('network failures are reported without leaking details', async () => {
   const client = createCoingeckoClient({ apiKey: 'K', fetchImpl: async () => { throw new Error('ECONNRESET https://secret') }, sleep: async () => {}, maxRetries: 1 })
   await assert.rejects(client.get('/x'), /Could not reach CoinGecko/)
 })
+
+import { fetchSignalContext } from '../src/coingecko.js'
+test('signal context: one call for all ids + bitcoin, reading the *_in_currency fields', async () => {
+  const rows = [{ id: 'a', price_change_percentage_1h_in_currency: 1.5, price_change_percentage_7d_in_currency: -20 }, { id: 'bitcoin', price_change_percentage_24h_in_currency: -3.2 }]
+  const fetchImpl = mockFetch([['/coins/markets', json(rows)]])
+  const context = await fetchSignalContext(createCoingeckoClient({ apiKey: 'K', fetchImpl }), ['a', 'b'])
+  assert.equal(fetchImpl.calls.length, 1)
+  const url = new URL(fetchImpl.calls[0].url)
+  assert.equal(url.searchParams.get('ids'), 'a,b,bitcoin')
+  assert.equal(url.searchParams.get('price_change_percentage'), '1h,24h,7d')
+  assert.deepEqual(context.get('a'), { h1: 1.5, d7: -20, btc24h: -3.2 })
+  assert.deepEqual(context.get('b'), { h1: null, d7: null, btc24h: -3.2 })
+})

@@ -29,6 +29,8 @@ export function createCoingeckoClient({ apiKey, plan = 'demo', fetchImpl = fetch
   }
 }
 
+const num = value => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+
 /** "$521,967,819" → 521967819. Returns null when absent or not a plain dollar amount. */
 export function parseUsd(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
@@ -55,4 +57,21 @@ export async function fetchTrending(client) {
 export async function getTrendingTokens(client) {
   const trending = await fetchTrending(client)
   return trending.map(t => ({ id: t.id, name: t.name, symbol: t.symbol, marketCap: t.fallback.marketCap, volume: t.fallback.volume, change24h: t.fallback.change24h }))
+}
+
+/**
+ * Advisory context for the tokens about to be alerted: 1h and 7d change, plus Bitcoin's 24h move, in ONE call.
+ * Only made when an alert is actually being sent, so it costs nothing on quiet runs.
+ */
+export async function fetchSignalContext(client, ids) {
+  const rows = await client.get('/coins/markets', { vs_currency: 'usd', ids: [...new Set([...ids, 'bitcoin'])].join(','), per_page: 250, page: 1, price_change_percentage: '1h,24h,7d' })
+  const byId = new Map((Array.isArray(rows) ? rows : []).map(row => [row.id, row]))
+  const btc = byId.get('bitcoin')
+  const btc24h = num(btc?.price_change_percentage_24h_in_currency) ?? num(btc?.price_change_percentage_24h)
+  const context = new Map()
+  for (const id of ids) {
+    const row = byId.get(id)
+    context.set(id, { h1: num(row?.price_change_percentage_1h_in_currency), d7: num(row?.price_change_percentage_7d_in_currency), btc24h })
+  }
+  return context
 }

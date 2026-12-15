@@ -20,4 +20,9 @@ export const TRENDING = { coins: [
   { item: { id: 'unknown-coin', name: 'Unknown Coin', symbol: 'unk', data: {} } },
 ] }
 
+export const CONTEXT = [
+  { id: 'tiny-coin', price_change_percentage_1h_in_currency: 1.2, price_change_percentage_24h_in_currency: 45.678, price_change_percentage_7d_in_currency: 35 },
+  { id: 'bitcoin', price_change_percentage_24h_in_currency: -0.8 },
+]
+
 export const ENV = { TELEGRAM_BOT_TOKEN: '123456:SECRET-TELEGRAM-TOKEN', TELEGRAM_CHAT_ID: '987654321', COINGECKO_API_KEY: 'CG-SECRET-KEY' }
