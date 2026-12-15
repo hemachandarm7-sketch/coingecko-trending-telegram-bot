@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CoingeckoError, createCoingeckoClient, getTrendingTokens, parseUsd } from '../src/coingecko.js'
-import { MARKETS, TRENDING, json, mockFetch } from './helpers.js'
+import { TRENDING, json, mockFetch } from './helpers.js'
 
 test('parseUsd handles formatted strings and rejects junk', () => {
   assert.equal(parseUsd('$521,967,819'), 521967819)
@@ -23,18 +23,19 @@ test('the API key is never placed in the URL', async () => {
   await createCoingeckoClient({ apiKey: 'CG-SECRET-KEY', fetchImpl }).get('/coins/markets', { ids: 'a' })
   assert.ok(!fetchImpl.calls[0].url.includes('CG-SECRET-KEY'))
 })
-test('merges numeric market data over trending strings', async () => {
-  const fetchImpl = mockFetch([['/search/trending', json(TRENDING)], ['/coins/markets', json(MARKETS)]])
+test('reads market cap, volume and 24h change from the trending response', async () => {
+  const fetchImpl = mockFetch([['/search/trending', json(TRENDING)]])
   const tokens = await getTrendingTokens(createCoingeckoClient({ apiKey: 'K', fetchImpl }))
   const tiny = tokens.find(x => x.id === 'tiny-coin')
   assert.deepEqual([tiny.marketCap, tiny.volume, tiny.change24h, tiny.symbol], [5_000_000, 1_234_567, 45.678, 'TINY'])
-  const markets = fetchImpl.calls.find(c => c.url.includes('/coins/markets')).url
-  assert.match(markets, /ids=tiny-coin%2Cbig-coin/)
+  assert.deepEqual(tokens.find(x => x.id === 'unknown-coin'), { id: 'unknown-coin', name: 'Unknown Coin', symbol: 'UNK', marketCap: null, volume: null, change24h: null })
 })
-test('falls back to the trending payload if the markets call fails', async () => {
-  const fetchImpl = mockFetch([['/search/trending', json(TRENDING)], ['/coins/markets', json({}, { status: 500 })]])
-  const tokens = await getTrendingTokens(createCoingeckoClient({ apiKey: 'K', fetchImpl, sleep: async () => {}, maxRetries: 0 }))
-  assert.deepEqual([tokens[0].marketCap, tokens[0].volume, tokens[0].change24h], [5_000_000, 900_000, 10])
+test('makes exactly ONE API call per check (a 5-minute schedule = ~8,640/month, inside the free 10,000)', async () => {
+  const fetchImpl = mockFetch([['/search/trending', json(TRENDING)]])
+  await getTrendingTokens(createCoingeckoClient({ apiKey: 'K', fetchImpl }))
+  assert.equal(fetchImpl.calls.length, 1)
+  assert.ok(fetchImpl.calls[0].url.includes('/search/trending'))
+  assert.ok((24 * 12 * 31) < 10_000)
 })
 test('retries 429 then succeeds, honouring retry-after', async () => {
   let n = 0; const waits = []

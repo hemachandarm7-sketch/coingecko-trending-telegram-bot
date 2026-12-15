@@ -2,8 +2,26 @@ import { createCoingeckoClient, getTrendingTokens } from './coingecko.js'
 import { readConfig } from './config.js'
 import { buildMessages } from './format.js'
 import { notYetAlerted, pruneSeen, underMarketCap } from './select.js'
-import { loadSeen, saveSeen } from './state.js'
+import { loadMeta, loadSeen, saveMeta, saveSeen } from './state.js'
 import { sendTelegramMessage } from './telegram.js'
+
+/**
+ * A weekly "still running" note. The bot is normally silent (no news = no message), so without this a stopped
+ * schedule would be indistinguishable from a quiet week. The first run only starts the clock; it sends nothing.
+ */
+async function maybeHeartbeat({ config, now, fetchImpl, sleep, log }) {
+  if (config.dryRun || config.heartbeatDays <= 0) return
+  const meta = loadMeta(config.stateDir)
+  const last = Date.parse(meta.lastHeartbeat ?? '')
+  if (!Number.isFinite(last)) { saveMeta(config.stateDir, { ...meta, lastHeartbeat: new Date(now).toISOString() }); return }
+  if (now - last < config.heartbeatDays * 86_400_000) return
+  try {
+    await sendTelegramMessage({ token: config.telegramToken, chatId: config.chatId, fetchImpl, sleep,
+      text: `✅ Trending-token bot is running.\nIt only messages you when a trending token is under ${config.maxMarketCap.toLocaleString('en-US')} USD market cap, so quiet is normal.\nIf you stop getting these weekly check-ins, the schedule has stopped: open the repo's Actions tab.` })
+    saveMeta(config.stateDir, { ...meta, lastHeartbeat: new Date(now).toISOString() })
+    log('Sent weekly heartbeat.')
+  } catch (error) { log(`Heartbeat not sent: ${error instanceof Error ? error.message : 'unexpected error'}`) }
+}
 
 /** One polling cycle. Dependencies are injectable so the whole flow is testable without network access. */
 export async function run({ env = process.env, fetchImpl = fetch, now = Date.now(), log = console.log, sleep } = {}) {
@@ -16,7 +34,7 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
   const fresh = notYetAlerted(eligible, seen, now, config.realertHours)
   log(`Trending: ${trending.length} · under ${config.maxMarketCap.toLocaleString('en-US')} market cap: ${eligible.length} · new since last alert: ${fresh.length}`)
 
-  if (!fresh.length) return { sent: 0, trending: trending.length, eligible: eligible.length }
+  if (!fresh.length) { await maybeHeartbeat({ config, now, fetchImpl, sleep, log }); return { sent: 0, trending: trending.length, eligible: eligible.length } }
 
   const messages = buildMessages(fresh)
   if (config.dryRun) { for (const m of messages) log(`\n--- DRY RUN (not sent) ---\n${m.text}\n`); return { sent: 0, dryRun: true, trending: trending.length, eligible: eligible.length } }
@@ -33,5 +51,6 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
     saveSeen(config.stateDir, seen)
   }
   log(`Sent ${sent} token alert(s) to Telegram.`)
+  await maybeHeartbeat({ config, now, fetchImpl, sleep, log })
   return { sent, trending: trending.length, eligible: eligible.length }
 }

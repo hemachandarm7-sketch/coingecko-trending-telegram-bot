@@ -1,0 +1,45 @@
+name: Keep schedule alive
+
+# GitHub pauses scheduled workflows in public repos after 60 days with no repository activity.
+# Once a week this checks the age of the newest commit and, if it is over 30 days old, adds a tiny automated commit
+# so the 5-minute alert schedule keeps running until YOU stop it.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Commit even if the latest commit is recent (for testing)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: Add an activity commit when the repo has been quiet
+        env:
+          FORCE: ${{ inputs.force || 'false' }}
+        run: |
+          last=$(git log -1 --format=%ct)
+          age_days=$(( ( $(date +%s) - last ) / 86400 ))
+          echo "Latest commit is ${age_days} day(s) old."
+          if [ "$FORCE" != "true" ] && [ "$age_days" -lt 30 ]; then echo "Recent activity found; nothing to do."; exit 0; fi
+          mkdir -p .github
+          date -u +"Last keepalive: %Y-%m-%dT%H:%M:%SZ" > .github/keepalive.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive.txt
+          git commit -m "chore: keepalive (keeps the scheduled alerts from being paused)"
+          git push

@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { run } from '../src/run.js'
 import { readConfig } from '../src/config.js'
-import { ENV, MARKETS, TRENDING, json, mockFetch } from './helpers.js'
+import { ENV, TRENDING, json, mockFetch } from './helpers.js'
 
 const newEnv = extra => ({ ...ENV, STATE_DIR: mkdtempSync(join(tmpdir(), 'bot-')), ...extra })
-const routes = (telegram = json({ ok: true })) => [['/search/trending', json(TRENDING)], ['/coins/markets', json(MARKETS)], ['api.telegram.org', telegram]]
+const routes = (telegram = json({ ok: true })) => [['/search/trending', json(TRENDING)], ['api.telegram.org', telegram]]
 const quiet = () => {}
 const sentTexts = fetchImpl => fetchImpl.calls.filter(c => c.url.includes('telegram')).map(c => JSON.parse(c.init.body).text)
 
@@ -65,4 +65,48 @@ test('config reports missing settings by name without echoing values', () => {
   assert.throws(() => readConfig({ ...ENV, COINGECKO_PLAN: 'free' }), /demo" or "pro/)
   assert.throws(() => readConfig({ ...ENV, MAX_MARKET_CAP: '-5' }), /positive/)
   assert.equal(readConfig(ENV).maxMarketCap, 30_000_000)
+})
+
+const DAY = 86_400_000
+const quietEnv = extra => newEnv({ MAX_MARKET_CAP: '1000', ...extra }) // nothing qualifies, so only heartbeats can be sent
+test('heartbeat: the first run only starts the clock and sends nothing', async () => {
+  const env = quietEnv(), fetchImpl = mockFetch(routes())
+  await run({ env, fetchImpl, log: quiet, now: Date.parse('2026-06-01T00:00:00Z') })
+  assert.equal(sentTexts(fetchImpl).length, 0)
+  assert.ok(existsSync(join(env.STATE_DIR, 'meta.json')))
+})
+test('heartbeat: nothing before 7 days, one "still running" message after', async () => {
+  const env = quietEnv(), t0 = Date.parse('2026-06-01T00:00:00Z')
+  await run({ env, fetchImpl: mockFetch(routes()), log: quiet, now: t0 })
+  const early = mockFetch(routes()); await run({ env, fetchImpl: early, log: quiet, now: t0 + 6 * DAY })
+  assert.equal(sentTexts(early).length, 0)
+  const due = mockFetch(routes()); await run({ env, fetchImpl: due, log: quiet, now: t0 + 8 * DAY })
+  assert.equal(sentTexts(due).length, 1)
+  assert.match(sentTexts(due)[0], /Trending-token bot is running/)
+  const again = mockFetch(routes()); await run({ env, fetchImpl: again, log: quiet, now: t0 + 9 * DAY })
+  assert.equal(sentTexts(again).length, 0)
+})
+test('heartbeat: HEARTBEAT_DAYS=0 turns it off, and dry runs never send one', async () => {
+  const t0 = Date.parse('2026-06-01T00:00:00Z')
+  for (const extra of [{ HEARTBEAT_DAYS: '0' }, { DRY_RUN: 'true' }]) {
+    const env = quietEnv(extra)
+    await run({ env, fetchImpl: mockFetch(routes()), log: quiet, now: t0 })
+    const later = mockFetch(routes()); await run({ env, fetchImpl: later, log: quiet, now: t0 + 30 * DAY })
+    assert.equal(sentTexts(later).length, 0)
+  }
+})
+test('heartbeat: a failed heartbeat is logged but does not fail the run', async () => {
+  const env = quietEnv(), t0 = Date.parse('2026-06-01T00:00:00Z'), logs = []
+  await run({ env, fetchImpl: mockFetch(routes()), log: quiet, now: t0 })
+  const result = await run({ env, fetchImpl: mockFetch(routes(json({ ok: false }, { status: 400 }))), log: l => logs.push(l), now: t0 + 8 * DAY, sleep: async () => {} })
+  assert.equal(result.sent, 0)
+  assert.ok(logs.some(l => /Heartbeat not sent/.test(l)))
+})
+test('each check makes exactly one CoinGecko call', async () => {
+  const fetchImpl = mockFetch(routes()); await run({ env: newEnv(), fetchImpl, log: quiet })
+  assert.equal(fetchImpl.calls.filter(c => c.url.includes('coingecko')).length, 1)
+})
+test('config validates HEARTBEAT_DAYS', () => {
+  assert.throws(() => readConfig({ ...ENV, HEARTBEAT_DAYS: '-1' }), /HEARTBEAT_DAYS/)
+  assert.equal(readConfig(ENV).heartbeatDays, 7)
 })

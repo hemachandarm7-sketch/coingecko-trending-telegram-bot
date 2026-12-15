@@ -40,6 +40,7 @@ Add under **Settings → Secrets and variables → Actions → Variables** (not 
 | `COINGECKO_PLAN` | `demo` | Set to `pro` if your key is a paid (Pro) key — it uses a different host/header |
 | `MAX_MARKET_CAP` | `30000000` | Alert only for tokens strictly **below** this USD market cap |
 | `REALERT_HOURS` | `24` | Don't repeat the same token within this many hours. `0` = alert every run |
+| `HEARTBEAT_DAYS` | `7` | Send a short "bot is running" note this often, since the bot is silent when nothing qualifies. `0` = off |
 
 Tokens that CoinGecko lists with no market cap are skipped (can't confirm they're under the limit). Set the
 environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them.
@@ -50,8 +51,13 @@ environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them
 - **Timing:** GitHub's scheduler is best-effort; runs can be delayed a few minutes, and are skipped when GitHub is busy.
 - **Public repo:** scheduled runs on public repos are free and unlimited. On a *private* repo a 5-minute schedule
   would use up the free monthly minutes within about a week.
-- **Inactivity:** GitHub pauses scheduled workflows on repos with no activity for 60 days. Re-enable under the Actions tab
-  (or make any commit).
+- **Runs until you stop it:** GitHub pauses scheduled workflows in public repos after 60 days with no repository
+  activity. `keepalive.yml` checks weekly and adds a tiny automated commit if the repo has been quiet for 30 days.
+  As a safety net the bot also sends a weekly "✅ running" message — if those stop arriving, open the Actions tab and
+  tap **Enable workflow**. To stop the bot on purpose: Actions → *Trending token alerts* → ⋯ → **Disable workflow**.
+- **CoinGecko call budget:** each check makes exactly **one** API call (trending already includes market cap, volume and
+  24h change). At every 5 minutes that is ~8,640 calls/month, inside the free Demo plan's 10,000. Many manual runs, or
+  a shorter interval, can exceed it — a paid key (`COINGECKO_PLAN=pro`) removes the limit.
 - **Failures:** if a run fails (bad token, wrong chat id, API key problem) the run turns red and GitHub emails you; the log
   says what to check. Secrets are never printed.
 - CoinGecko's trending list shows its top ~15 coins by search popularity (24 h); that's the pool being filtered.
@@ -59,6 +65,6 @@ environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them
 ## Develop locally
 ```bash
 cp .env.example .env   # fill in values; never commit
-npm test               # 33 tests, no network needed
+npm test               # 39 tests, no network needed
 DRY_RUN=true COINGECKO_API_KEY=... node src/index.js
 ```

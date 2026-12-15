@@ -14,7 +14,11 @@ export function readConfig(env = process.env) {
   const realertHours = Number(env.REALERT_HOURS ?? 24)
   if (!Number.isFinite(realertHours) || realertHours < 0) throw new Error('REALERT_HOURS must be 0 or more.')
 
+  const heartbeatDays = Number(env.HEARTBEAT_DAYS ?? 7)
+  if (!Number.isFinite(heartbeatDays) || heartbeatDays < 0) throw new Error('HEARTBEAT_DAYS must be 0 (off) or more.')
+
   return {
+    heartbeatDays,
     telegramToken: (env.TELEGRAM_BOT_TOKEN ?? '').trim(),
     chatId: (env.TELEGRAM_CHAT_ID ?? '').trim(),
     coingeckoKey: (env.COINGECKO_API_KEY ?? '').trim(),

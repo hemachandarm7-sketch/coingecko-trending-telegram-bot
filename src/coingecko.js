@@ -38,7 +38,7 @@ export function parseUsd(value) {
   return Number(cleaned)
 }
 
-/** Trending coins (last 24h, as ranked by CoinGecko). Formatted-string data is kept only as a fallback. */
+/** Trending coins (last 24h, as ranked by CoinGecko), with market data parsed from the response. */
 export async function fetchTrending(client) {
   const data = await client.get('/search/trending')
   return (Array.isArray(data?.coins) ? data.coins : []).map(entry => entry?.item).filter(item => item?.id).map(item => ({
@@ -47,27 +47,12 @@ export async function fetchTrending(client) {
   }))
 }
 
-/** Exact numeric market data for the given coin ids. */
-export async function fetchMarkets(client, ids) {
-  if (!ids.length) return new Map()
-  const rows = await client.get('/coins/markets', { vs_currency: 'usd', ids: ids.join(','), per_page: 250, page: 1, price_change_percentage: '24h' })
-  return new Map((Array.isArray(rows) ? rows : []).map(row => [row.id, row]))
-}
-
-const num = value => (typeof value === 'number' && Number.isFinite(value) ? value : null)
-
-/** Trending coins with numeric market cap / volume / 24h change (markets endpoint first, trending data as fallback). */
+/**
+ * Trending coins with market cap, 24h volume and 24h change, all taken from the single /search/trending response.
+ * One API call per check keeps a 5-minute schedule inside CoinGecko's free Demo allowance (10,000 calls/month).
+ * A value CoinGecko omits stays null ("unknown") rather than being guessed.
+ */
 export async function getTrendingTokens(client) {
   const trending = await fetchTrending(client)
-  let markets = new Map()
-  try { markets = await fetchMarkets(client, trending.map(t => t.id)) } catch { /* fall back to the trending payload below */ }
-  return trending.map(t => {
-    const m = markets.get(t.id)
-    return {
-      id: t.id, name: t.name, symbol: t.symbol,
-      marketCap: num(m?.market_cap) ?? t.fallback.marketCap,
-      volume: num(m?.total_volume) ?? t.fallback.volume,
-      change24h: num(m?.price_change_percentage_24h) ?? t.fallback.change24h,
-    }
-  })
+  return trending.map(t => ({ id: t.id, name: t.name, symbol: t.symbol, marketCap: t.fallback.marketCap, volume: t.fallback.volume, change24h: t.fallback.change24h }))
 }
