@@ -32,6 +32,24 @@ It uses CoinGecko's official API (not page scraping, which breaks easily). Runs 
 
 After that it runs by itself every 5 minutes.
 
+## Reliable 5-minute timing (recommended)
+GitHub's own scheduler (`schedule:`) is best-effort: on newer repos it can start hours late or skip runs, so a 5-minute
+cadence is not guaranteed. Manual runs and API-triggered runs are not affected. For dependable timing, let a free external
+timer tap the workflow's "Run" button every 5 minutes:
+
+1. Create a **fine-grained GitHub token**: GitHub → Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → *Generate new token*. **Repository access: only this repo. Permissions: Actions → Read and write.**
+   Nothing else. Choose the longest expiry and note the date so you can renew it.
+2. At a free scheduler such as [cron-job.org](https://cron-job.org), create a job that runs **every 5 minutes**:
+   - **URL:** `https://api.github.com/repos/hemachandarm7-sketch/coingecko-trending-telegram-bot/actions/workflows/trending-alerts.yml/dispatches`
+   - **Method:** `POST`
+   - **Headers:** `Accept: application/vnd.github+json` and `Authorization: Bearer <your token>`
+   - **Body:** `{"ref":"main"}`
+   - A successful call returns **HTTP 204**.
+3. Keep the built-in `schedule:` as a backup — duplicate triggers are harmless (runs are serialised and tokens are de-duplicated).
+
+Starting runs through the API also avoids the 60-day auto-pause, which only applies to `schedule:`-triggered workflows.
+
 ## Optional settings
 Add under **Settings → Secrets and variables → Actions → Variables** (not secrets):
 
@@ -48,7 +66,7 @@ environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them
 ## Good to know
 - **De-duplication:** a token is alerted once, then not again for 24 h, so you don't get the same message every 5 minutes.
   History is kept in the GitHub Actions cache; if GitHub clears it, you may get one repeat.
-- **Timing:** GitHub's scheduler is best-effort; runs can be delayed a few minutes, and are skipped when GitHub is busy.
+- **Timing:** GitHub's built-in scheduler is best-effort and, on new repos, can be hours late (see *Reliable 5-minute timing*).
 - **Public repo:** scheduled runs on public repos are free and unlimited. On a *private* repo a 5-minute schedule
   would use up the free monthly minutes within about a week.
 - **Runs until you stop it:** GitHub pauses scheduled workflows in public repos after 60 days with no repository
