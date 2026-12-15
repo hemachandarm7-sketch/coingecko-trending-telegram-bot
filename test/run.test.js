@@ -110,3 +110,14 @@ test('config validates HEARTBEAT_DAYS', () => {
   assert.throws(() => readConfig({ ...ENV, HEARTBEAT_DAYS: '-1' }), /HEARTBEAT_DAYS/)
   assert.equal(readConfig(ENV).heartbeatDays, 7)
 })
+
+test('SEND_TEST sends exactly one test message and never touches CoinGecko', async () => {
+  const fetchImpl = mockFetch(routes()); const result = await run({ env: newEnv({ SEND_TEST: 'true' }), fetchImpl, log: quiet })
+  assert.equal(result.test, true)
+  assert.equal(sentTexts(fetchImpl).length, 1)
+  assert.match(sentTexts(fetchImpl)[0], /Test message/)
+  assert.equal(fetchImpl.calls.filter(c => c.url.includes('coingecko')).length, 0)
+})
+test('SEND_TEST reports a wrong chat id clearly', async () => {
+  await assert.rejects(run({ env: newEnv({ SEND_TEST: 'true' }), fetchImpl: mockFetch(routes(json({ ok: false, description: 'chat not found' }, { status: 400 }))), log: quiet }), /TELEGRAM_CHAT_ID/)
+})

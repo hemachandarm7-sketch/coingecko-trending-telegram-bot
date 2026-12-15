@@ -9,6 +9,10 @@ on:
         description: 'Print the alert in the log instead of sending it to Telegram'
         type: boolean
         default: false
+      send_test:
+        description: 'Send one test message to Telegram to confirm the bot token and chat id work'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,6 +70,7 @@ jobs:
           MAX_MARKET_CAP: ${{ vars.MAX_MARKET_CAP || '30000000' }}
           REALERT_HOURS: ${{ vars.REALERT_HOURS || '24' }}
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          SEND_TEST: ${{ inputs.send_test || 'false' }}
         run: node src/index.js
 
       - name: Save alert history

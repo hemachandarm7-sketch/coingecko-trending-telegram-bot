@@ -27,8 +27,8 @@ It uses CoinGecko's official API (not page scraping, which breaks easily). Runs 
 
    Do not put these in code, issues or chat. If one was ever shared publicly, regenerate it.
 2. Message your bot once (or add it to the group/channel) so Telegram lets it write to that chat.
-3. **Actions → Trending token alerts → Run workflow**. Tick *dry run* first to see the message in the log
-   without sending, then run it again unticked to send a real one.
+3. **Actions → Trending token alerts → Run workflow**. Tick *send_test* to receive one test message in Telegram (confirms
+   the token and chat id). Tick *dry run* to see what an alert would look like in the log without sending.
 
 After that it runs by itself every 5 minutes.
 
@@ -65,6 +65,6 @@ environment variable `INCLUDE_UNKNOWN_MCAP=true` in the workflow to include them
 ## Develop locally
 ```bash
 cp .env.example .env   # fill in values; never commit
-npm test               # 39 tests, no network needed
+npm test               # 41 tests, no network needed
 DRY_RUN=true COINGECKO_API_KEY=... node src/index.js
 ```

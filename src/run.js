@@ -26,6 +26,12 @@ async function maybeHeartbeat({ config, now, fetchImpl, sleep, log }) {
 /** One polling cycle. Dependencies are injectable so the whole flow is testable without network access. */
 export async function run({ env = process.env, fetchImpl = fetch, now = Date.now(), log = console.log, sleep } = {}) {
   const config = readConfig(env)
+  if (String(env.SEND_TEST ?? 'false').toLowerCase() === 'true') {
+    // One-tap connectivity check: proves the bot token and chat id work, independent of CoinGecko.
+    await sendTelegramMessage({ token: config.telegramToken, chatId: config.chatId, fetchImpl, sleep, text: '✅ Test message: your trending-token bot can reach this chat.' })
+    log('Sent test message to Telegram.')
+    return { sent: 0, test: true }
+  }
   const client = createCoingeckoClient({ apiKey: config.coingeckoKey || 'dry-run', plan: config.plan, fetchImpl, sleep })
 
   const trending = await getTrendingTokens(client)
