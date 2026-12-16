@@ -9,6 +9,7 @@ import { OrderBookAnalyzer } from './metrics/orderbook.js';
 import { LargeTradeDetector } from './metrics/trades.js';
 import { FuturesAnalyzer } from './metrics/futures.js';
 import { WhaleScorer } from './scoring.js';
+import { SignalTracker } from './tracker.js';
 
 export class WhaleDetector {
   constructor(config, exchanges) {
@@ -22,6 +23,7 @@ export class WhaleDetector {
     this.tradeDetector = new LargeTradeDetector(config);
     this.futuresAnalyzer = new FuturesAnalyzer(config);
     this.scorer = new WhaleScorer(config);
+    this.tracker = new SignalTracker(config);
     
     // Track seen signals (simple in-memory cooldown)
     this.seenSignals = new Map();
@@ -86,6 +88,9 @@ export class WhaleDetector {
 
           signals.push(signal);
           this.markSeen(key);
+          
+          // Log signal to tracking channel
+          await this.tracker.logSignal(signal);
           
           console.log(`   ✅ ${pair.symbol}: Score ${signal.score.total}/100 [${signal.score.grade}]`);
         }
@@ -199,5 +204,12 @@ export class WhaleDetector {
         this.seenSignals.delete(k);
       }
     }
+  }
+
+  /**
+   * Get the signal tracker for outcome monitoring
+   */
+  getTracker() {
+    return this.tracker;
   }
 }
