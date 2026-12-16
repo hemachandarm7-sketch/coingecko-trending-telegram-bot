@@ -2,8 +2,8 @@ name: Whale Scanner
 
 on:
   schedule:
-    - cron: '*/5 * * * *'  # Every 5 minutes
-  workflow_dispatch:  # Allow manual trigger
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
 
 jobs:
   scan:
@@ -22,22 +22,22 @@ jobs:
       
       - name: Install dependencies
         run: |
-          echo "ðŸ“¦ Installing dependencies..."
+          echo "Installing dependencies..."
           npm ci
-          echo "âœ… Dependencies installed"
+          echo "Dependencies installed"
       
       - name: Verify files
         run: |
-          echo "ðŸ“ Checking project structure..."
+          echo "Checking project structure..."
           ls -la
           echo ""
-          echo "ðŸ“ Checking src directory..."
+          echo "Checking src directory..."
           ls -la src/
           echo ""
           if [ -f "src/run-whale.js" ]; then
-            echo "âœ… run-whale.js found"
+            echo "run-whale.js found"
           else
-            echo "âŒ run-whale.js NOT found"
+            echo "run-whale.js NOT found"
             exit 1
           fi
       
@@ -46,14 +46,14 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TRACKING_CHANNEL_ID: ${{ secrets.TRACKING_CHANNEL_ID }}
         run: |
-          echo "ðŸ‹ Starting whale scanner..."
-          echo "â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”"
+          echo "Starting whale scanner..."
+          echo "========================================"
           node src/run-whale.js
           EXIT_CODE=$?
-          echo "â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”"
+          echo "========================================"
           if [ $EXIT_CODE -ne 0 ]; then
-            echo "âŒ Scanner exited with code: $EXIT_CODE"
+            echo "Scanner exited with code: $EXIT_CODE"
             exit $EXIT_CODE
           else
-            echo "âœ… Scanner completed successfully"
+            echo "Scanner completed successfully"
           fi
