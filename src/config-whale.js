@@ -45,13 +45,13 @@ export default {
   // Detection thresholds
   thresholds: {
     // Volume metrics
-    volumeSpikeMultiplier: 3.0,        // 3x average = spike
+    volumeSpikeMultiplier: 2.0,        // 2x average = spike (LOWERED FOR TESTING)
     volumeAccelerationMinutes: 15,     // Check 15min acceleration
-    minVolumeUSD: 100000,              // $100K minimum volume
+    minVolumeUSD: 50000,               // $50K minimum volume (LOWERED FOR TESTING)
     
     // Buy/Sell pressure
-    buyPressureRatio: 0.65,            // >65% buys = strong buying
-    sellPressureRatio: 0.65,           // >65% sells = strong selling
+    buyPressureRatio: 0.60,            // >60% buys = strong buying (LOWERED FOR TESTING)
+    sellPressureRatio: 0.60,           // >60% sells = strong selling (LOWERED FOR TESTING)
     
     // Order book
     orderBookImbalance: 0.60,          // >60% one side = imbalance
@@ -70,7 +70,7 @@ export default {
     minMarketCapUSD: 1000000,          // $1M min cap
     
     // Scoring
-    minAlertScore: 60,                 // Minimum 60/100 to alert
+    minAlertScore: 50,                 // Minimum 50/100 to alert (LOWERED FOR TESTING)
     criticalScore: 80                  // 80+ = CRITICAL alert
   },
 
