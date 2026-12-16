@@ -7,7 +7,8 @@ export default {
   // Telegram (reuses existing bot token)
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN || '',
-    chatId: process.env.TELEGRAM_CHAT_ID || ''
+    chatId: process.env.TELEGRAM_CHAT_ID || '',
+    logChannelId: process.env.TELEGRAM_LOG_CHANNEL_ID || '' // Private channel for signal logging
   },
 
   // Exchange API Keys (optional - public endpoints work without keys)
@@ -104,6 +105,15 @@ export default {
     enableOrderBookDetection: true,
     enableLargeTradeDetection: true,
     enableFuturesDetection: true,
+    enableSignalLogging: true,         // Log signals to Telegram channel
+    enableOutcomeTracking: true,       // Track prediction outcomes
     sendTestAlerts: process.env.DRY_RUN === 'true'
+  },
+
+  // Outcome tracking
+  tracking: {
+    checkIntervals: [15, 60, 240, 1440], // Check after 15min, 1h, 4h, 24h
+    successThreshold: 5.0,              // >5% price move = successful prediction
+    trackDuration: 1440                 // Track for 24 hours
   }
 };
