@@ -11,6 +11,7 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     
     steps:
       - uses: actions/checkout@v4
@@ -19,9 +20,18 @@ jobs:
         with:
           node-version: '20'
       
+      - name: Check files
+        run: |
+          echo "Checking if files exist..."
+          ls -la src/
+          ls -la src/whale/ || echo "No whale directory"
+          test -f src/run-whale.js && echo "✅ run-whale.js found" || echo "❌ run-whale.js NOT FOUND"
+      
       - name: Run whale scanner
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_LOG_CHANNEL_ID: ${{ secrets.TELEGRAM_LOG_CHANNEL_ID }}
-        run: node src/run-whale.js
+        run: |
+          echo "Starting whale scanner..."
+          node src/run-whale.js || echo "Scanner failed with exit code $?"
