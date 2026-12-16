@@ -18,28 +18,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
       
       - name: Install dependencies
         run: |
           echo "Installing dependencies..."
-          npm ci
-          echo "Dependencies installed"
-      
-      - name: Verify files
-        run: |
-          echo "Checking project structure..."
-          ls -la
-          echo ""
-          echo "Checking src directory..."
-          ls -la src/
-          echo ""
-          if [ -f "src/run-whale.js" ]; then
-            echo "run-whale.js found"
-          else
-            echo "run-whale.js NOT found"
-            exit 1
-          fi
+          npm install
+          echo "Dependencies installed successfully"
       
       - name: Run whale scanner
         env:
