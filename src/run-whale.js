@@ -5,6 +5,7 @@
 
 import config from './config-whale.js';
 import { BinanceExchange } from './whale/exchanges/binance.js';
+import { BybitExchange } from './whale/exchanges/bybit.js';
 import { WhaleDetector } from './whale/detector.js';
 import { formatWhaleAlert } from './whale/formatter.js';
 
@@ -60,9 +61,10 @@ export async function runWhaleScanner() {
     }
 
     // Add other exchanges here when implemented
-    // if (config.exchanges.bybit.enabled) {
-    //   exchanges.push(new BybitExchange(config.exchanges.bybit));
-    // }
+    if (config.exchanges.bybit.enabled) {
+      exchanges.push(new BybitExchange(config.exchanges.bybit));
+      console.log('✅ Bybit exchange enabled');
+    }
 
     if (exchanges.length === 0) {
       throw new Error('No exchanges enabled');
