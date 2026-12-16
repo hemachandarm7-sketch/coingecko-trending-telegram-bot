@@ -1,37 +1,59 @@
 name: Whale Scanner
 
 on:
-  workflow_dispatch:
   schedule:
     - cron: '*/5 * * * *'  # Every 5 minutes
-
-permissions:
-  contents: read
+  workflow_dispatch:  # Allow manual trigger
 
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
       
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
       
-      - name: Check files
+      - name: Install dependencies
         run: |
-          echo "Checking if files exist..."
+          echo "ðŸ“¦ Installing dependencies..."
+          npm ci
+          echo "âœ… Dependencies installed"
+      
+      - name: Verify files
+        run: |
+          echo "ðŸ“ Checking project structure..."
+          ls -la
+          echo ""
+          echo "ðŸ“ Checking src directory..."
           ls -la src/
-          ls -la src/whale/ || echo "No whale directory"
-          test -f src/run-whale.js && echo "✅ run-whale.js found" || echo "❌ run-whale.js NOT FOUND"
+          echo ""
+          if [ -f "src/run-whale.js" ]; then
+            echo "âœ… run-whale.js found"
+          else
+            echo "âŒ run-whale.js NOT found"
+            exit 1
+          fi
       
       - name: Run whale scanner
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TELEGRAM_LOG_CHANNEL_ID: ${{ secrets.TELEGRAM_LOG_CHANNEL_ID }}
+          TRACKING_CHANNEL_ID: ${{ secrets.TRACKING_CHANNEL_ID }}
         run: |
-          echo "Starting whale scanner..."
-          node src/run-whale.js || echo "Scanner failed with exit code $?"
+          echo "ðŸ‹ Starting whale scanner..."
+          echo "â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”"
+          node src/run-whale.js
+          EXIT_CODE=$?
+          echo "â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”"
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "âŒ Scanner exited with code: $EXIT_CODE"
+            exit $EXIT_CODE
+          else
+            echo "âœ… Scanner completed successfully"
+          fi
