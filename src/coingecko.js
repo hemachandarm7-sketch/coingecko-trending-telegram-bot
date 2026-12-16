@@ -31,7 +31,7 @@ export function createCoingeckoClient({ apiKey, plan = 'demo', fetchImpl = fetch
 
 const num = value => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 
-/** "$521,967,819" → 521967819. Returns null when absent or not a plain dollar amount. */
+/** "$521,967,819" â†’ 521967819. Returns null when absent or not a plain dollar amount. */
 export function parseUsd(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   if (typeof value !== 'string') return null
@@ -50,13 +50,49 @@ export async function fetchTrending(client) {
 }
 
 /**
- * Trending coins with market cap, 24h volume and 24h change, all taken from the single /search/trending response.
- * One API call per check keeps a 5-minute schedule inside CoinGecko's free Demo allowance (10,000 calls/month).
- * A value CoinGecko omits stays null ("unknown") rather than being guessed.
+ * NEW: Get top tokens by 24h volume instead of just trending list
+ * Scans top 250 tokens by volume to catch movement-based opportunities
+ */
+export async function getTopTokensByVolume(client, limit = 250) {
+  const rows = await client.get('/coins/markets', { 
+    vs_currency: 'usd', 
+    order: 'volume_desc',  // Sort by 24h volume descending
+    per_page: Math.min(limit, 250),  // CoinGecko max is 250 per page
+    page: 1,
+    price_change_percentage: '24h'
+  })
+  
+  return (Array.isArray(rows) ? rows : []).map(row => ({
+    id: String(row.id),
+    name: String(row.name ?? row.id),
+    symbol: String(row.symbol ?? '').toUpperCase(),
+    marketCap: num(row.market_cap),
+    volume: num(row.total_volume),
+    change24h: num(row.price_change_percentage_24h)
+  }))
+}
+
+/**
+ * UPDATED: Now uses volume-based scan instead of trending-only
+ * Falls back to trending if volume scan fails
  */
 export async function getTrendingTokens(client) {
-  const trending = await fetchTrending(client)
-  return trending.map(t => ({ id: t.id, name: t.name, symbol: t.symbol, marketCap: t.fallback.marketCap, volume: t.fallback.volume, change24h: t.fallback.change24h }))
+  try {
+    // Try volume-based scan first (catches more tokens, including $BASED-like moves)
+    return await getTopTokensByVolume(client, 250)
+  } catch (error) {
+    console.warn('Volume scan failed, falling back to trending list:', error.message)
+    // Fallback to trending list
+    const trending = await fetchTrending(client)
+    return trending.map(t => ({ 
+      id: t.id, 
+      name: t.name, 
+      symbol: t.symbol, 
+      marketCap: t.fallback.marketCap, 
+      volume: t.fallback.volume, 
+      change24h: t.fallback.change24h 
+    }))
+  }
 }
 
 /**
